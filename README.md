@@ -135,33 +135,6 @@ jobs:
       token: ${{ secrets.SOME_PAT }}
 ```
 
-## Update downstream repositories from template
-
-This workflow automatically synchronizes template files (`.github` folder, `CONTRIBUTING.md`, `SECURITY.md`, `renovate.json`) from a template repository to all downstream repositories with a specified prefix. It's useful for maintaining consistent configurations and documentation across multiple repositories.
-
-Example usage in a workflow:
-```yaml
-name: Sync from Template Repo
-
-on:
-  workflow_dispatch:
-  push:
-    branches: [ main ]
-    paths:
-      - '.github/**'
-      - 'CONTRIBUTING.md'
-      - 'SECURITY.md'
-      - 'renovate.json'
-
-jobs:
-   update-downstream-repositories:
-      uses: workleap/wl-reusable-workflows/.github/workflows/github-template-update-downstream.yml@main
-      with:
-        templateRepoName: 'terraform-template'
-        repoPrefix: 'terraform-'
-      secrets: inherit
-```
-
 ## GitHub Status Check Policy
 
 When working with mono-repositories, you may need different pipelines to run based on which files have changed. However, GitHub only supports static required checks in repository settings. This reusable workflow helps you implement dynamic status checks as a workaround.
