@@ -42,7 +42,7 @@ jobs:
 
       - name: Publish code scanning alerts
         if: ${{ github.event_name  != 'pull_request' }}
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6 # v3
         with:
           sarif_file: report.sarif
           category: semgrep
