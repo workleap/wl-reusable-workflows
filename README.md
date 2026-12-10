@@ -188,6 +188,28 @@ When working with mono-repositories, you may need different pipelines to run bas
 > [!NOTE]
 > The policy file is fetched from the target branch for `pull_request` events and from the default branch for `push` events. This means you cannot update the policy without a code review.
 
+### Ignore checks of superseded runs
+
+When two runs of the same workflow start for the same commit (rebase, stacked-PR retarget), `concurrency` with `cancel-in-progress` cancels the older one, but an `if: always()` job can still publish a failed check in it. The `required-checks-policy` action behaves like the workflow above, but ignores the checks of a cancelled run when a newer run of the same workflow exists, and waits for the matching check of that newer run.
+
+It needs `actions: read` on the calling job. Without it, a warning is logged and cancelled runs are not ignored.
+
+```yaml
+jobs:
+  evaluate_policy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: read
+      actions: read
+    steps:
+      - uses: workleap/wl-reusable-workflows/required-checks-policy@main
+        with:
+          policy-path: ./policy.json # Relative to the root of the git repository
+```
+
+Optional inputs: `fail-if-no-policy`, `timeout-minutes-queued-checks`, `timeout-minutes-created-checks` and `github-token`. Set `timeout-minutes` on the job.
+
 ## Trigger Maintenance Page
 
 This workflow enables or disables a maintenance or outage page for a specified Cloudflare zone and environment. It is useful for quickly toggling maintenance or outage states across different environments and endpoints managed by Cloudflare.
