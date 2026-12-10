@@ -44,13 +44,13 @@ jobs:
       shell: pwsh
       env:
         # renovate: datasource=npm depName=checkly
-        CHECKLY_VERSION: "10.7.0"
+        CHECKLY_VERSION: "10.7.1"
         # renovate: datasource=npm depName=ts-node
         TS_NODE_VERSION: "10.9.2"
         # renovate: datasource=npm depName=typescript
         TYPESCRIPT_VERSION: "5.9.3"
       run: |
-        # This install has no lockfile: --before keeps each transitive dependency at least 7 days old.
+        # --before keeps each version that npm resolves here at least 7 days old. Versions in a caller's package-lock.json stay as they are.
         $before = (Get-Date).ToUniversalTime().AddDays(-7).ToString("yyyy-MM-ddTHH:mm:ssZ")
         npm i --save-dev --save-exact --ignore-scripts --before="$before" "checkly@$env:CHECKLY_VERSION" "ts-node@$env:TS_NODE_VERSION" "typescript@$env:TYPESCRIPT_VERSION"
 
@@ -61,21 +61,24 @@ jobs:
         npx --no checkly env pull env.prod
 
         echo 'Running Checkly tests...'
-        npx --no checkly test --verbose --record --reporter ci --private-location ${{ inputs.private-location-name }} --config="${{ github.workspace }}/${{ inputs.config-path }}" --env-file ./env.prod
+        npx --no checkly test --verbose --record --reporter ci --private-location $env:PRIVATE_LOCATION_NAME --config="$env:CONFIG_PATH" --env-file ./env.prod
 
         echo 'Previewing the changes...'
-        npx --no checkly deploy --preview --config="${{ github.workspace }}/${{ inputs.config-path }}"
+        npx --no checkly deploy --preview --config="$env:CONFIG_PATH"
       env:
         CHECKLY_API_KEY: ${{ inputs.api-key }}
         CHECKLY_ACCOUNT_ID: ${{ inputs.account-id }}
         CHECKLY_REPO_BRANCH: ${{ github.ref }}
+        PRIVATE_LOCATION_NAME: ${{ inputs.private-location-name }}
+        CONFIG_PATH: ${{ github.workspace }}/${{ inputs.config-path }}
 
     - name: Deploy to Checkly
       if: ${{ success() && github.ref == inputs.main-branch-name }}
       shell: pwsh
       run: |
-        npx --no checkly deploy --force --config="${{ github.workspace }}/${{ inputs.config-path }}"
+        npx --no checkly deploy --force --config="$env:CONFIG_PATH"
       env:
         CHECKLY_API_KEY: ${{ inputs.api-key }}
         CHECKLY_ACCOUNT_ID: ${{ inputs.account-id }}
+        CONFIG_PATH: ${{ github.workspace }}/${{ inputs.config-path }}
         CHECKLY_REPO_BRANCH: ${{ github.ref }}
