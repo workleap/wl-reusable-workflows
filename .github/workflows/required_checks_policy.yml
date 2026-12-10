@@ -208,6 +208,8 @@ jobs:
                 $TimeoutQueued = New-TimeSpan -Minutes $env:CI_TIMEOUT_MINUTES_QUEUED_CHECKS
                 $startedAt = Get-Date -AsUTC
                 $CompletedCheckIds = @()
+                $IgnoredCheckIds = @()
+                $suitesUrl = "repos/$env:GITHUB_REPOSITORY/commits/$HeadRef/check-suites?per_page=100"
 
                 while ($true) {
                     try {
@@ -240,10 +242,61 @@ jobs:
                     Write-Host "$($checkRuns | ConvertTo-Json -Compress -Depth 10)"
                     Write-Host "::endgroup::"
 
+                    # A run cancelled by a newer run of the same workflow (concurrency with cancel-in-progress) can still
+                    # publish a failed check, e.g. from an `if: always()` job. Ignore the checks of a cancelled suite when a
+                    # newer, non-cancelled suite of the same app has a check with the same name: that is the superseding run.
+                    $SupersededSuiteIds = @()
+                    try {
+                        $checkSuites = @((gh api --paginate --slurp $suitesUrl | ConvertFrom-Json) | ForEach-Object { $_.check_suites })
+                    }
+                    catch {
+                        Write-Warning "Failed to list check suites, superseded runs are not ignored: $_"
+                        $checkSuites = @()
+                    }
+
+                    $checkNamesBySuite = @{}
+                    foreach ($checkRun in $checkRuns.check_runs) {
+                        $checkNamesBySuite[$checkRun.check_suite.id] += @($checkRun.name)
+                    }
+
+                    foreach ($cancelledSuite in $checkSuites | Where-Object { $_.conclusion -eq "cancelled" }) {
+                        $cancelledNames = $checkNamesBySuite[$cancelledSuite.id]
+                        if (-not $cancelledNames) {
+                            continue
+                        }
+
+                        foreach ($otherSuite in $checkSuites) {
+                            if ($otherSuite.id -eq $cancelledSuite.id -or $otherSuite.conclusion -eq "cancelled" -or $otherSuite.app.id -ne $cancelledSuite.app.id) {
+                                continue
+                            }
+
+                            if ([datetime]$otherSuite.created_at -lt [datetime]$cancelledSuite.created_at) {
+                                continue
+                            }
+
+                            $sharedNames = @($checkNamesBySuite[$otherSuite.id] | Where-Object { $cancelledNames -contains $_ })
+                            if ($sharedNames.Count -gt 0) {
+                                $SupersededSuiteIds += $cancelledSuite.id
+                                break
+                            }
+                        }
+                    }
+
                     $completed = $true
                     $NewlyCompletedChecks = @()
                     foreach ($requiredCheck in $requiredChecks) {
-                        $checkRunsMatchingRequiredCheck = @($checkRuns.check_runs | Where-Object { $_.name -eq $requiredCheck })
+                        $checkRunsMatchingRequiredCheck = @()
+                        foreach ($checkRun in $checkRuns.check_runs | Where-Object { $_.name -eq $requiredCheck }) {
+                            if ($SupersededSuiteIds -contains $checkRun.check_suite.id) {
+                                if ($IgnoredCheckIds -notcontains $checkRun.id) {
+                                    Write-Host "ℹ️ Ignoring check '$requiredCheck' from a run cancelled by a newer run. Details: $($checkRun.html_url)"
+                                    $IgnoredCheckIds += $checkRun.id
+                                }
+                            }
+                            else {
+                                $checkRunsMatchingRequiredCheck += $checkRun
+                            }
+                        }
 
                         if ($checkRunsMatchingRequiredCheck.Count -eq 0) {
                             $completed = $false

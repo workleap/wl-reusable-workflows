@@ -188,6 +188,11 @@ When working with mono-repositories, you may need different pipelines to run bas
 > [!NOTE]
 > The policy file is fetched from the target branch for `pull_request` events and from the default branch for `push` events. This means you cannot update the policy without a code review.
 
+> [!NOTE]
+> Checks from a run cancelled by a newer run of the same workflow (e.g. `concurrency` with `cancel-in-progress`) are ignored, so a failed `if: always()` job in the cancelled run doesn't fail the policy. The checks of the newer run are required instead.
+>
+> A cancelled run is considered superseded when a newer, non-cancelled run exists whose checks share at least one name with it. All GitHub Actions workflows report under the same app, so a different workflow with a job of the same name can be mistaken for the newer run and hide a real cancellation.
+
 ## Trigger Maintenance Page
 
 This workflow enables or disables a maintenance or outage page for a specified Cloudflare zone and environment. It is useful for quickly toggling maintenance or outage states across different environments and endpoints managed by Cloudflare.
