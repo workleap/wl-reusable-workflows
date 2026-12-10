@@ -6,5 +6,27 @@
     "github>workleap/renovate-config:all-automerge.json",
     "github>workleap/renovate-config:terraform-module.json",
     "github>workleap/renovate-config:terraform-provider.json"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Exact versions of the tools that workflows and actions install at run time. Each one has a '# renovate: datasource=<datasource> depName=<name>' comment on the line above.",
+      "managerFilePatterns": [
+        "/(^|/)action\\.ya?ml$/",
+        "/^\\.github/workflows/.+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)\\s+[A-Za-z0-9_-]+:\\s*[\"']?(?<currentValue>[^\"'\\s]+)[\"']?"
+      ]
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "A person reviews each update of a tool that runs in a job with credentials.",
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "automerge": false
+    }
   ]
 }
