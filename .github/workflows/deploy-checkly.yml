@@ -50,9 +50,29 @@ jobs:
         # renovate: datasource=npm depName=typescript
         TYPESCRIPT_VERSION: "5.9.3"
       run: |
+        $pinned = [ordered]@{ "checkly" = $env:CHECKLY_VERSION; "ts-node" = $env:TS_NODE_VERSION; "typescript" = $env:TYPESCRIPT_VERSION }
+
+        # A tool that the caller's package.json declares keeps the caller's version. npm did the same before these versions were pinned.
+        $declared = @()
+        if (Test-Path package.json) {
+          $manifest = Get-Content package.json -Raw | ConvertFrom-Json
+          foreach ($section in "dependencies", "devDependencies", "optionalDependencies") {
+            if ($manifest.$section) { $declared += $manifest.$section.PSObject.Properties.Name }
+          }
+        }
+
+        $packages = @()
+        foreach ($name in $pinned.Keys) {
+          if ($declared -contains $name) {
+            echo "${name}: package.json declares it, keeping that version"
+          } else {
+            $packages += "$name@$($pinned[$name])"
+          }
+        }
+
         # --before keeps each version that npm resolves here at least 7 days old. Versions in a caller's package-lock.json stay as they are.
         $before = (Get-Date).ToUniversalTime().AddDays(-7).ToString("yyyy-MM-ddTHH:mm:ssZ")
-        npm i --save-dev --save-exact --ignore-scripts --before="$before" "checkly@$env:CHECKLY_VERSION" "ts-node@$env:TS_NODE_VERSION" "typescript@$env:TYPESCRIPT_VERSION"
+        npm i --save-dev --save-exact --ignore-scripts --before="$before" @packages
 
     - name: Test Checks
       shell: pwsh

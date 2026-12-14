@@ -22,11 +22,12 @@
   ],
   "packageRules": [
     {
-      "description": "A person reviews each update of a tool that runs in a job with credentials.",
+      "description": "A person reviews each update of a tool that runs in a job with credentials. The 7 days match the --before floor in deploy-checkly.yml: npm refuses a pinned version that is newer than that.",
       "matchManagers": [
         "custom.regex"
       ],
-      "automerge": false
+      "automerge": false,
+      "minimumReleaseAge": "7 days"
     }
   ]
 }

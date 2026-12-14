@@ -31,7 +31,9 @@ This workflow requires two secrets to be set:
 - `CHECKLY_API_KEY`: The API key to access the Checkly API
 - `CHECKLY_ACCOUNT_ID`: The ID of the Checkly account
 
-The workflow installs `checkly`, `ts-node` and `typescript` at exact versions, with npm lifecycle scripts off. Renovate updates these versions, and a person reviews each update. No version that the install resolves, direct or transitive, is less than 7 days old. Versions that your own `package-lock.json` already locks stay as they are.
+The workflow installs `checkly`, `ts-node` and `typescript` at exact versions, with npm lifecycle scripts off. Renovate updates these versions, and a person reviews each update. No version that the install resolves, direct or transitive, is less than 7 days old.
+
+If your own `package.json` declares one of these three tools, the workflow keeps your version of it, and versions that your `package-lock.json` already locks stay as they are. Commit a `package-lock.json` in that case; without one, npm resolves your ranges on each run.
 
 ```yml
 jobs:
