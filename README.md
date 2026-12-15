@@ -12,42 +12,6 @@ This workflow runs the semgrep security scanner against the given repo.
 
 This workflow creates links between jira cards and pull requests based on branch names.
 
-## Send Slack notification
-
-```yml
-jobs:
-  sample:
-    steps:
-      - uses: workleap/wl-reusable-workflows/send-slack-notification@main
-        with:
-          webhook_url: ${{secrets.SLACK_WEBHOOK_URL_IDP_DEV_ALERTS}}
-          # Use either text or messageTemplate
-          text: Sample message
-          messageTemplate: "FailedJob" # Support "", "FailedJob"
-```
-
-## Perform and deploy Checkly checks
-This workflow requires two secrets to be set:
-- `CHECKLY_API_KEY`: The API key to access the Checkly API
-- `CHECKLY_ACCOUNT_ID`: The ID of the Checkly account
-
-The workflow installs `checkly`, `ts-node` and `typescript` at exact versions, with npm lifecycle scripts off. Renovate updates these versions, and a person reviews each update. No version that the install resolves, direct or transitive, is less than 7 days old.
-
-If your own `package.json` declares one of these three tools, the workflow keeps your version of it, and versions that your `package-lock.json` already locks stay as they are. Commit a `package-lock.json` in that case; without one, npm resolves your ranges on each run.
-
-```yml
-jobs:
-  deploy-checkly:
-    uses: workleap/wl-reusable-workflows/.github/workflows/deploy-checkly.yml@main
-    permissions:
-      id-token: write
-      contents: read
-    with:
-      account-id: "your-checkly-account-id"
-      api-key: "your-checkly-api-key"
-      private-location-name: "your-private-location-name"
-```
-
 ## Azure Artifacts Authenticate
 Before using this action, make sure the managed identity associated with your repository has access to the ADO feed.
 - Your managed identity will need to be a user of your Organization with the `Stakeholder` access level
@@ -196,32 +160,6 @@ When working with mono-repositories, you may need different pipelines to run bas
 > Checks from a run cancelled by a newer run of the same workflow (e.g. `concurrency` with `cancel-in-progress`) are ignored, so a failed `if: always()` job in the cancelled run doesn't fail the policy. The checks of the newer run are required instead.
 >
 > A cancelled run is considered superseded when a newer, non-cancelled run exists whose checks share at least one name with it. All GitHub Actions workflows report under the same app, so a different workflow with a job of the same name can be mistaken for the newer run and hide a real cancellation.
-
-## Trigger Maintenance Page
-
-This workflow enables or disables a maintenance or outage page for a specified Cloudflare zone and environment. It is useful for quickly toggling maintenance or outage states across different environments and endpoints managed by Cloudflare.
-
-**Inputs:**
-- `pageType`: Type of page to enable or disable (`maintenance` or `outage`).
-- `action`: Whether to `enable` or `disable` the page.
-- `zone`: The endpoint (zone) to target (e.g., `login`, or another subdomain).
-- `environment`: The environment to target (`dev`, `stg`, or `prod`).
-- `cloudflareApiToken`: Cloudflare API token with permissions to manage rulesets.
-
-**Example usage:**
-```yaml
-jobs:
-  trigger-maintenance:
-    uses: workleap/wl-reusable-workflows/.github/workflows/trigger-maintenance-page.yml@main
-    with:
-      pageType: "maintenance"
-      action: "enable"
-      zone: "login"
-      environment: "prod"
-      cloudflareApiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-```
-
-This workflow will call the Cloudflare API to enable or disable the specified rule for the given zone and environment.
 
 ## License
 
