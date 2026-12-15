@@ -48,7 +48,7 @@ jobs:
         # renovate: datasource=npm depName=ts-node
         TS_NODE_VERSION: "10.9.2"
         # renovate: datasource=npm depName=typescript
-        TYPESCRIPT_VERSION: "5.9.3"
+        TYPESCRIPT_VERSION: "7.0.2"
       run: |
         $pinned = [ordered]@{ "checkly" = $env:CHECKLY_VERSION; "ts-node" = $env:TS_NODE_VERSION; "typescript" = $env:TYPESCRIPT_VERSION }
 
