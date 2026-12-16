@@ -1,0 +1,114 @@
+name: Stable release tests
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/stable-release.yml"
+      - ".github/workflows/stable-release-tests.yml"
+      - ".github/workflows/create-stable-release.yml"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch, tag or SHA to compute the version on"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  expression-placement:
+    name: Expressions stay out of scripts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # Rule: a line that holds an expression starts, after its indent and an optional "- ",
+      # with a YAML key and a colon, and that key is not "run". A line inside a block scalar
+      # (such as a multi-line run script) starts with no key, so it fails the rule.
+      - name: Check the rule
+        shell: pwsh
+        run: |
+          # Built from two parts: Actions would read the literal two-brace marker in this script as an expression.
+          $marker = '$' + '{{'
+
+          function Get-Violation {
+            param([string]$Path)
+            $blockIndent = -1
+            $lineNumber = 0
+            foreach ($line in Get-Content -LiteralPath $Path) {
+              $lineNumber++
+              $indent = $line.Length - $line.TrimStart().Length
+              $inBlock = $blockIndent -ge 0 -and ($line.Trim() -eq '' -or $indent -gt $blockIndent)
+              if (-not $inBlock) { $blockIndent = -1 }
+
+              $key = $null
+              if (-not $inBlock -and $line -match '^\s*(?:-\s+)?([A-Za-z0-9_.-]+):(?:\s|$)') {
+                $key = $Matches[1]
+                if ($line -match ':\s*[|>][-+0-9]*\s*(?:#.*)?$') { $blockIndent = $indent }
+              }
+
+              if ($line.Contains($marker) -and ($null -eq $key -or $key -eq 'run')) {
+                [pscustomobject]@{ Line = $lineNumber; Text = $line.Trim() }
+              }
+            }
+          }
+
+          $failed = $false
+
+          $violations = @(Get-Violation -Path '.github/workflows/stable-release.yml')
+          if ($violations.Count -gt 0) {
+            foreach ($v in $violations) {
+              Write-Host "::error file=.github/workflows/stable-release.yml,line=$($v.Line)::Expression outside a YAML key, or in a run key"
+            }
+            $failed = $true
+          } else {
+            Write-Host "stable-release.yml follows the rule."
+          }
+
+          # Inverted assertion: the old workflow pastes expressions into scripts, so the check must catch it.
+          $oldViolations = @(Get-Violation -Path '.github/workflows/create-stable-release.yml')
+          if ($oldViolations.Count -eq 0) {
+            Write-Host "::error file=.github/workflows/create-stable-release.yml::The check found nothing in the old workflow, so it no longer detects expressions in scripts"
+            $failed = $true
+          } else {
+            Write-Host "The check catches $($oldViolations.Count) lines in create-stable-release.yml, as expected."
+          }
+
+          if ($failed) { exit 1 }
+
+  dry-run:
+    name: Dry run
+    uses: ./.github/workflows/stable-release.yml
+    # The release job of the called workflow asks for contents: write, so the caller must allow it.
+    # It is skipped, because dry-run is true.
+    permissions:
+      contents: write
+    with:
+      dry-run: true
+      ref: ${{ inputs.ref }}
+
+  dry-run-outputs:
+    name: Dry run outputs
+    needs: dry-run
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the outputs
+        shell: pwsh
+        env:
+          HAS_RELEASE: ${{ needs.dry-run.outputs.has_release }}
+          VERSION: ${{ needs.dry-run.outputs.version }}
+        run: |
+          Write-Host "has_release: $env:HAS_RELEASE"
+          Write-Host "version: $env:VERSION"
+          if ($env:HAS_RELEASE -notin @('true', 'false')) {
+            Write-Error "has_release is not true or false."
+            exit 1
+          }
+          if ($env:HAS_RELEASE -eq 'true' -and $env:VERSION -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+$') {
+            Write-Error "version is not x.y.z."
+            exit 1
+          }

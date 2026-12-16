@@ -9,5 +9,4 @@ jobs:
   create-release:
     permissions:
       contents: write
-      id-token: write
-    uses: ./.github/workflows/create-stable-release.yml
+    uses: ./.github/workflows/stable-release.yml

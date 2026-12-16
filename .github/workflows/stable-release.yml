@@ -1,0 +1,136 @@
+# Creates a release from the default branch when it has commits since the last stable (x.y.z) tag.
+name: Stable release
+
+on:
+  workflow_call:
+    inputs:
+      dry-run:
+        description: "Compute the version without creating the release"
+        type: boolean
+        default: false
+      ref:
+        description: "Branch, tag or SHA to compute the version on. Only allowed with dry-run: true"
+        type: string
+        default: ""
+    outputs:
+      version:
+        description: "The version of the release, empty when there is nothing to release"
+        value: ${{ jobs.compute.outputs.version }}
+      has_release:
+        description: "Whether there are commits to release since the last stable tag"
+        value: ${{ jobs.compute.outputs.has_release }}
+
+jobs:
+  compute:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      has_release: ${{ steps.commits.outputs.has_release }}
+      sha: ${{ steps.commits.outputs.sha }}
+
+    steps:
+      - name: Refuse a ref outside a dry run
+        if: inputs.ref != '' && !inputs.dry-run
+        shell: pwsh
+        run: |
+          Write-Error "The ref input is only allowed with dry-run: true."
+          exit 1
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.ref || github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Commit subjects are attacker-controlled text: they go to a file and are only ever read as data.
+      - name: Collect commits since the last stable tag
+        id: commits
+        shell: pwsh
+        run: |
+          $tag = git tag --sort=-v:refname | Where-Object { $_ -cmatch '^[0-9]+\.[0-9]+\.[0-9]+$' } | Select-Object -First 1
+          if ($tag) {
+            Write-Host "Latest stable tag: $tag"
+            $range = "$tag..HEAD"
+          } else {
+            Write-Host "No stable tag found. Considering all commits."
+            $range = "HEAD"
+          }
+
+          $sha = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $sha -cnotmatch '^[0-9a-f]{40}$') {
+            Write-Error "Could not resolve the checked-out commit."
+            exit 1
+          }
+
+          $subjectsFile = Join-Path $env:RUNNER_TEMP "commit-subjects.txt"
+          git log $range "--pretty=format:%s" "--output=$subjectsFile"
+          if ($LASTEXITCODE -ne 0) { Write-Error "git log failed."; exit 1 }
+
+          $count = [int](git rev-list --count $range)
+          if ($LASTEXITCODE -ne 0) { Write-Error "git rev-list failed."; exit 1 }
+          Write-Host "Commits since the last stable tag: $count"
+
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "tag=$tag"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "sha=$sha"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "has_release=$(if ($count -gt 0) { 'true' } else { 'false' })"
+
+      - name: Compute the version
+        id: version
+        if: steps.commits.outputs.has_release == 'true'
+        shell: pwsh
+        env:
+          LAST_TAG: ${{ steps.commits.outputs.tag }}
+        run: |
+          if ([string]::IsNullOrEmpty($env:LAST_TAG)) {
+            Write-Host "No stable tag found. Using 0.0.0 as baseline."
+            $major = 0; $minor = 0; $patch = 0
+          } elseif ($env:LAST_TAG -cmatch '^([0-9]+)\.([0-9]+)\.([0-9]+)$') {
+            [int]$major = $Matches[1]; [int]$minor = $Matches[2]; [int]$patch = $Matches[3]
+          } else {
+            Write-Error "The last stable tag is not x.y.z."
+            exit 1
+          }
+
+          $subjectsFile = Join-Path $env:RUNNER_TEMP "commit-subjects.txt"
+          if (Select-String -LiteralPath $subjectsFile -Pattern '#major' -SimpleMatch -Quiet) {
+            $bump = "major"; $major++; $minor = 0; $patch = 0
+          } elseif (Select-String -LiteralPath $subjectsFile -Pattern '#minor' -SimpleMatch -Quiet) {
+            $bump = "minor"; $minor++; $patch = 0
+          } elseif (Select-String -LiteralPath $subjectsFile -Pattern '#patch' -SimpleMatch -Quiet) {
+            $bump = "patch"; $patch++
+          } else {
+            $bump = "patch (default)"; $patch++
+          }
+          Write-Host "Bump: $bump"
+
+          $version = "$major.$minor.$patch"
+          if ($version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+$') {
+            Write-Error "The computed version is not x.y.z."
+            exit 1
+          }
+          Write-Host "New version: $version"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "version=$version"
+
+  release:
+    needs: compute
+    if: needs.compute.outputs.has_release == 'true' && !inputs.dry-run
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.compute.outputs.version }}
+          SHA: ${{ needs.compute.outputs.sha }}
+        run: |
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || [[ ! "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Invalid version or commit SHA."
+            exit 1
+          fi
+          gh release create "$VERSION" --title "$VERSION" --generate-notes --target "$SHA"
