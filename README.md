@@ -8,10 +8,6 @@ This repository contains centralized workflows that are re-used across the organ
 
 This workflow runs the semgrep security scanner against the given repo.
 
-## Jira
-
-This workflow creates links between jira cards and pull requests based on branch names.
-
 ## Azure Artifacts Authenticate
 Before using this action, make sure the managed identity associated with your repository has access to the ADO feed.
 - Your managed identity will need to be a user of your Organization with the `Stakeholder` access level
